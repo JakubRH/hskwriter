@@ -12,6 +12,7 @@ Writes:
 import csv, html, json, os, re, sys, collections, urllib.parse, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from categories import CATEGORIES
+from strokes_svg import strokes_grid, strokes_row, glyph
 
 merged_path, cats_path, data_dir, out = sys.argv[1:5]
 SITE = (sys.argv[5] if len(sys.argv) > 5 else 'https://hskwriter.com').rstrip('/')
@@ -137,20 +138,28 @@ for c in official_order:
         'decomp': m.get('decomposition'), 'etym': m.get('etymology'), 'words': words,
     }
 
+def rad_gloss(r):
+    m = mmah.get(r, {})
+    d = (m.get('definition') or '').split(';')[0].split(',')[0].strip()
+    return d
+
+
 # ---------- page template ----------
 GC = f'<script data-goatcounter="https://{GC_CODE}.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>'
 NAV = ('<nav class="top"><a class="brand" href="/">HSK Writer</a>'
        '<a href="/">Practice</a><a href="/hsk1/">Word lists</a><a href="/hsk1-3/">Topics</a>'
-       '<a href="/characters/">Characters</a><a href="/handwriting/">Handwriting</a></nav>')
+       '<a href="/characters/">Characters</a><a href="/radicals/">Radicals</a><a href="/handwriting/">Handwriting</a>'
+       '<a href="/worksheets/">Worksheets</a><a href="/myths/">Myths</a></nav>')
 FOOT = ('<footer><p><a href="/">Practice writing</a> · <a href="/hsk1/">HSK word lists</a> · <a href="/hsk1-3/">HSK 1–3 topics</a> · '
-        '<a href="/characters/">All characters</a> · <a href="/handwriting/">Handwriting lists</a></p>'
+        '<a href="/characters/">All characters</a> · <a href="/radicals/">Radicals</a> · <a href="/handwriting/">Handwriting lists</a> · '
+        '<a href="/worksheets/">Printable worksheets</a> · <a href="/myths/">Chinese myths</a></p>'
         '<p>Learning Traditional characters? Try <a href="https://tradichinawriter.com">tradichinawriter.com</a></p>'
         '<p class="src">Word list and character levels: HSK 考试大纲 (Center for Language Education and Cooperation, 2025). '
         'Definitions: CC-CEDICT (CC BY-SA 4.0). Character components and etymology: Make Me a Hanzi (LGPL). '
         'Stroke data: Hanzi Writer.</p></footer>')
 
 
-def page(path, title, desc, body, crumbs, extra=''):
+def page(path, title, desc, body, crumbs, extra='', head=''):
     bc = [{'@type': 'ListItem', 'position': i + 1, 'name': n, 'item': url(p)} for i, (n, p) in enumerate(crumbs)]
     ld = json.dumps({'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': bc}, ensure_ascii=False)
     crumb_html = ' › '.join(f'<a href="{p}">{esc(n)}</a>' for n, p in crumbs[:-1]) + (f' › <span>{esc(crumbs[-1][0])}</span>' if crumbs else '')
@@ -172,6 +181,7 @@ def page(path, title, desc, body, crumbs, extra=''):
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/pages.css">
 <script type="application/ld+json">{ld}</script>
+{head}
 {GC}
 </head>
 <body>
@@ -305,6 +315,19 @@ WRITER_JS = '''<script src="https://cdn.jsdelivr.net/npm/hanzi-writer@latest/dis
 ETYM_TYPE = {'ideographic': 'Ideographic (meaning from its parts)', 'pictographic': 'Pictographic (a picture of the thing)',
              'pictophonetic': 'Pictophonetic (one part gives meaning, one gives sound)'}
 
+stroke_dims = {}
+for c in official_order:
+    f = os.path.join(data_dir, 'hwd', 'package', c + '.json')
+    if not os.path.exists(f):
+        continue
+    d = json.load(open(f, encoding='utf-8'))
+    svg, W, H = strokes_grid(c, d)
+    for sub, content in (('strokes', svg), (os.path.join('strokes', 'row'), strokes_row(c, d)[0]), ('glyph', glyph(d))):
+        os.makedirs(os.path.join(out, sub), exist_ok=True)
+        open(os.path.join(out, sub, c + '.svg'), 'w', encoding='utf-8').write(content)
+    stroke_dims[c] = (W, H)
+print('stroke diagrams + glyphs written for', len(stroke_dims), 'characters')
+
 for c in official_order:
     ci = char_info[c]
     lv = ci['level']
@@ -321,7 +344,8 @@ for c in official_order:
     if ci['strokes']:
         facts.append(('Strokes', str(ci['strokes'])))
     if ci['radical']:
-        facts.append(('Radical', f'<span class="big">{esc(ci["radical"])}</span>'))
+        facts.append(('Radical', f'<a class="big" href="/radical/{ci["radical"]}/">{esc(ci["radical"])}</a>'
+                               + (f' <span class="note">({esc(rad_gloss(ci["radical"]))})</span>' if rad_gloss(ci["radical"]) else '')))
     if ci['decomp'] and not re.fullmatch(r'[？?]', ci['decomp']):
         parts = [p for p in ci['decomp'] if not ('⿰' <= p <= '⿿') and p not in '？?']
         if parts:
@@ -356,7 +380,12 @@ for c in official_order:
             f'<div class="charwrap"><div><div id="writer" class="writer" data-char="{esc(c)}"></div>'
             f'<p class="wbtns"><button id="b-anim">▶ Animate</button><button id="b-quiz">✏️ Quiz</button><button id="b-reset">↺</button></p></div>'
             f'<table class="facts">{fact_rows}</table></div>'
-            f'{words_html}'
+            + (f'<h2>{esc(c)} stroke order diagram</h2><p class="diagram"><img src="/strokes/{c}.svg" width="{stroke_dims[c][0]}" height="{stroke_dims[c][1]}" '
+               f'alt="{esc(c)} stroke order diagram: all {ci["strokes"]} strokes of {esc(c)} ({esc(py_first)}) step by step" loading="lazy"></p>'
+               f'<p class="note">Red shows the next stroke, the dot marks where it starts. Grey strokes are still to come.</p>' if c in stroke_dims else '')
+            + f'<p><a class="btn" href="/worksheets/custom/#{c}">🖨 Printable practice sheet for {esc(c)}</a>'
+              + (f' <a class="btn alt" href="/radical/{ci["radical"]}/">More characters with {esc(ci["radical"])}</a>' if ci['radical'] else '') + '</p>'
+            + f'{words_html}'
             f'<p class="pn"><a href="/char/{prev_c}/">← {esc(prev_c)}</a><a href="/characters/#{LV_SLUG[lv]}">All {LV_LABEL[lv]} characters</a>'
             f'<a href="/char/{next_c}/">{esc(next_c)} →</a></p>')
     m_short = gloss_short(ci['meaning'])
@@ -411,6 +440,315 @@ for l in hw_order:
          f'{"、".join(h["char"] for h in hs[:12])}… with stroke order animation and writing quiz.',
          body, [HOME, ('Handwriting', '/handwriting/'), (HW_LABEL[l], f'/handwriting/{HW_SLUG[l]}/')])
 
+# ---------- worksheets ----------
+# (inserted into build_pages.py; uses page(), char_info, stroke_dims, official_order, order_by_level, HW...)
+WS_HEAD = '<link rel="stylesheet" href="/assets/worksheet.css">'
+WS_JS = '''<script>
+function wsPrint(){ document.querySelectorAll('img[loading="lazy"]').forEach(function(i){ i.loading = 'eager'; });
+  var imgs = [].slice.call(document.images), left = imgs.filter(function(i){ return !i.complete; }).length;
+  if (!left) { window.print(); return; }
+  var b = document.getElementById('wsbtn'); if (b) b.textContent = 'Loading ' + left + ' images…';
+  imgs.forEach(function(i){ if (!i.complete) i.addEventListener('load', function(){ if (--left <= 0) { if (b) b.textContent = '🖨 Print'; window.print(); } }); });
+}
+window.addEventListener('beforeprint', function(){ document.querySelectorAll('img[loading="lazy"]').forEach(function(i){ i.loading = 'eager'; }); });
+</script>'''
+
+
+def ws_row(c, trace=3, total=10):
+    ci = char_info[c]
+    g = f'<img src="/glyph/{c}.svg" alt="" loading="lazy">'
+    boxes = f'<span class="box m">{g}</span>' + f'<span class="box t">{g}</span>' * trace + '<span class="box"></span>' * (total - 1 - trace)
+    strip = f'<img class="wsstrip" src="/strokes/row/{c}.svg" alt="{esc(c)} stroke order" loading="lazy">' if c in stroke_dims else ''
+    return (f'<section class="wsrow"><div class="wshead"><a class="wsc" href="/char/{c}/">{esc(c)}</a>'
+            f'<span class="wspy">{esc(ci["pinyin"])}</span><span class="wsm">{esc(gloss_short(ci["meaning"], 40))}</span></div>'
+            f'{strip}<div class="wsboxes">{boxes}</div></section>')
+
+
+def ws_page(path, h1, title, desc, chars, intro, crumbs):
+    rows = ''.join(ws_row(c) for c in chars)
+    body = (f'<div class="noprint"><h1>{esc(h1)}</h1>{intro}'
+            f'<p><button id="wsbtn" class="btn" onclick="wsPrint()">🖨 Print</button>'
+            f' <a class="btn alt" href="/worksheets/custom/">Make your own sheet</a></p>'
+            f'<p class="note">Each row: the stroke order, one model character, three to trace, six empty boxes. '
+            f'Use your browser print dialog (A4 or Letter, “Save as PDF” also works).</p></div>'
+            f'<div class="sheet"><p class="printonly sheettitle">{esc(h1)} · hskwriter.com</p>{rows}</div>')
+    page(path, title, desc, body, crumbs, WS_JS, WS_HEAD)
+
+
+ws_cards = ''
+for l in LV_ORDER:
+    cs = order_by_level[l]
+    ws_page(f'/worksheets/{LV_SLUG[l]}/', f'{LV_LABEL[l]} character worksheets',
+            f'{LV_LABEL[l]} Chinese character worksheets – {len(cs)} characters, printable 田字格 practice sheets | HSK Writer',
+            f'Free printable writing practice sheets for the {len(cs)} new characters of {LV_LABEL[l]} (HSK 3.0, 2025): '
+            f'stroke order, a model character, tracing boxes and empty 田字格 squares.',
+            cs, f'<p>Printable practice sheets for the <b>{len(cs)} characters</b> that are new at {LV_LABEL[l]} in the HSK 3.0 character list.</p>',
+            [HOME, ('Worksheets', '/worksheets/'), (LV_LABEL[l], f'/worksheets/{LV_SLUG[l]}/')])
+    ws_cards += f'<li><a href="/worksheets/{LV_SLUG[l]}/">{LV_LABEL[l]} characters</a> <span>{len(cs)}</span></li>'
+ws_cards_hw = ''
+for l in HW_SLUG:
+    cs = [h['char'] for h in hw_by[l]]
+    ws_page(f'/worksheets/handwriting-{HW_SLUG[l]}/', f'{HW_LABEL[l]} handwriting worksheets',
+            f'{HW_LABEL[l]} handwriting worksheets – {len(cs)} characters to write by hand, printable | HSK Writer',
+            f'Printable 田字格 practice sheets for the {len(cs)} characters on the official HSK 3.0 handwriting list for {HW_LABEL[l]}.',
+            cs, f'<p>Practice sheets for the <b>{len(cs)} characters</b> on the official handwriting list (手写汉字) for {HW_LABEL[l]}: '
+                f'the characters you should be able to write from memory.</p>',
+            [HOME, ('Worksheets', '/worksheets/'), (f'{HW_LABEL[l]} handwriting', f'/worksheets/handwriting-{HW_SLUG[l]}/')])
+    ws_cards_hw += f'<li><a href="/worksheets/handwriting-{HW_SLUG[l]}/">{HW_LABEL[l]} handwriting</a> <span>{len(cs)}</span></li>'
+
+body = ('<h1>Printable Chinese writing worksheets <small>田字格 · free</small></h1>'
+        '<p>Free practice sheets for every HSK 3.0 character. Each row shows the stroke order step by step, a model character, '
+        'three grey characters to trace and six empty 田字格 boxes. Print them or save them as PDF.</p>'
+        '<p><a class="btn" href="/worksheets/custom/">✏️ Make your own worksheet</a> from any characters you type in.</p>'
+        f'<h2>New characters by HSK level</h2><ul class="cats">{ws_cards}</ul>'
+        f'<h2>Official handwriting lists (手写汉字)</h2><ul class="cats">{ws_cards_hw}</ul>'
+        '<p class="note">Tip: every character page also has a button for a one-character practice sheet.</p>')
+page('/worksheets/', 'Printable Chinese character worksheets – HSK 1 to 9, 田字格 practice sheets | HSK Writer',
+     'Free printable Chinese writing worksheets for all HSK 3.0 levels and the official handwriting lists, with stroke order and 田字格 boxes. Make your own sheet too.',
+     body, [HOME, ('Worksheets', '/worksheets/')])
+
+# custom worksheet maker (client side)
+CH = {c: [char_info[c]['pinyin'], gloss_short(char_info[c]['meaning'], 40), 1 if c in stroke_dims else 0] for c in official_order}
+custom_js = '''<script>
+var CH = ''' + json.dumps(CH, ensure_ascii=False, separators=(',', ':')) + ''';
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+function build(){
+  var txt = document.getElementById('chars').value, trace = +document.getElementById('trace').value;
+  var seen = {}, out = [], skipped = [];
+  Array.from(txt).forEach(function(c){
+    if (!/[\\u3400-\\u9fff]/.test(c) || seen[c]) return; seen[c] = 1;
+    var info = CH[c];
+    var g = info && info[2] ? '<img src="/glyph/' + c + '.svg" alt="">' : '<span class="fontc">' + esc(c) + '</span>';
+    if (!info) skipped.push(c);
+    var boxes = '<span class="box m">' + g + '</span>';
+    for (var i = 0; i < trace; i++) boxes += '<span class="box t">' + g + '</span>';
+    for (var j = 0; j < 9 - trace; j++) boxes += '<span class="box"></span>';
+    out.push('<section class="wsrow"><div class="wshead"><b class="wsc">' + esc(c) + '</b><span class="wspy">' + esc(info ? info[0] : '') +
+      '</span><span class="wsm">' + esc(info ? info[1] : '') + '</span></div>' +
+      (info && info[2] ? '<img class="wsstrip" src="/strokes/row/' + c + '.svg" alt="">' : '') + '<div class="wsboxes">' + boxes + '</div></section>');
+  });
+  document.getElementById('sheet').innerHTML = (out.length ? '<p class="printonly sheettitle">hskwriter.com</p>' : '') + out.join('');
+  document.getElementById('skipped').textContent = skipped.length ? 'Not in the HSK list (no stroke order shown): ' + skipped.join(' ') : '';
+  history.replaceState(null, '', '#' + encodeURIComponent(Object.keys(seen).join('')));
+}
+window.addEventListener('DOMContentLoaded', function(){
+  var h = decodeURIComponent(location.hash.slice(1));
+  if (h) document.getElementById('chars').value = h;
+  build();
+});
+</script>''' + WS_JS
+body = ('<div class="noprint"><h1>Make your own Chinese writing worksheet</h1>'
+        '<p>Type or paste any Chinese characters (simplified). Each character gets a row with its stroke order, '
+        'a model, tracing boxes and empty 田字格 squares.</p>'
+        '<p><textarea id="chars" rows="3" placeholder="你好谢谢再见">你好谢谢</textarea></p>'
+        '<p>Tracing boxes: <select id="trace"><option>0</option><option>1</option><option>2</option><option selected>3</option>'
+        '<option>4</option><option>5</option><option>6</option></select> '
+        '<button class="btn" onclick="build()">Create</button> <button id="wsbtn" class="btn alt" onclick="wsPrint()">🖨 Print</button></p>'
+        '<p id="skipped" class="note"></p></div>'
+        '<div class="sheet" id="sheet"></div>')
+page('/worksheets/custom/', 'Chinese character worksheet maker – printable 田字格 practice sheets | HSK Writer',
+     'Make a free printable Chinese writing worksheet from any characters: stroke order, tracing and 田字格 practice boxes. Print or save as PDF.',
+     body, [HOME, ('Worksheets', '/worksheets/'), ('Make your own', '/worksheets/custom/')], custom_js, WS_HEAD)
+
+os.makedirs(os.path.join(out, 'assets'), exist_ok=True)
+open(os.path.join(out, 'assets', 'worksheet.css'), 'w', encoding='utf-8').write('''.sheet { background: #fff; color: #111; padding: 8mm; border-radius: 8px; margin-top: 10px; }
+.wsrow { margin: 0 0 4mm; break-inside: avoid; page-break-inside: avoid; }
+.wshead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 1mm; }
+.wshead .wsc { font-size: 22px; color: #111; text-decoration: none; }
+.wshead .wspy { color: #0a7d6b; font-size: 14px; }
+.wshead .wsm { color: #555; font-size: 13px; }
+.wsstrip { height: 9mm; width: auto; max-width: 100%; display: block; margin: 0 0 1mm; }
+.wsboxes { display: flex; gap: 1.2mm; flex-wrap: nowrap; }
+.box { width: 16.5mm; height: 16.5mm; flex: 0 0 auto; border: 1px solid #d08a8a; position: relative; background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M0 50H100M50 0V100M0 0L100 100M100 0L0 100' stroke='%23ecc5c5' stroke-width='1' stroke-dasharray='4 4' fill='none'/%3E%3C/svg%3E");
+  background-size: 100% 100%; }
+.box img { position: absolute; inset: 7%; width: 86%; height: 86%; }
+.box.t img { opacity: .18; }
+.box .fontc { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11mm; color: #111; }
+.box.t .fontc { color: #ddd; }
+textarea#chars { width: 100%; max-width: 640px; font-size: 22px; padding: 8px; background: #1a1a1a; color: #ffd700; border: 2px solid #444; border-radius: 8px; }
+select#trace { font-size: 16px; padding: 4px 8px; background: #222; color: #ffd700; border: 1px solid #666; border-radius: 6px; }
+button.btn { background: transparent; cursor: pointer; font-size: 16px; font-family: inherit; }
+.printonly { display: none; }
+.sheettitle { color: #888; font-size: 11px; margin: 0 0 3mm; }
+@media (max-width: 700px) { .box { width: 8.4vw; height: 8.4vw; } .sheet { padding: 3mm; } }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body { background: #fff !important; color: #111; }
+  nav.top, footer, .crumbs, .noprint { display: none !important; }
+  main { padding: 0; max-width: none; }
+  .sheet { padding: 0; margin: 0; border-radius: 0; }
+  .printonly { display: block; }
+  .wshead .wsc { color: #111; }
+}
+''')
+
+# ---------- radicals ----------
+rad_chars = collections.defaultdict(list)
+for c in official_order:
+    r = char_info[c]['radical']
+    if r:
+        rad_chars[r].append(c)
+rad_order = sorted(rad_chars, key=lambda r: (-len(rad_chars[r]), r))
+tiles = ''.join(f'<a class="rad" href="/radical/{r}/"><b>{esc(r)}</b><span>{esc(rad_gloss(r))}</span><i>{len(rad_chars[r])}</i></a>' for r in rad_order)
+body = ('<h1>Chinese radicals <small>部首 · used in HSK 3.0</small></h1>'
+        f'<p>The {len(rad_order)} radicals used by the 3,088 characters of the HSK 3.0 syllabus, from the most common (扌 hand, 氵 water, 口 mouth) '
+        'to the rare ones. A radical is the part of a character used to look it up in a dictionary, and it often hints at the meaning. '
+        'Open a radical to see every HSK character that uses it.</p>'
+        f'<div class="radgrid">{tiles}</div>')
+page('/radicals/', f'Chinese radicals list – {len(rad_order)} radicals with all HSK characters that use them | HSK Writer',
+     'All radicals (部首) used in the HSK 3.0 characters with their meanings and the HSK characters that contain them, sorted by how common they are.',
+     body, [HOME, ('Radicals', '/radicals/')])
+for i, r in enumerate(rad_order):
+    cs = rad_chars[r]
+    m = mmah.get(r, {})
+    g = rad_gloss(r)
+    py = (m.get('pinyin') or [''])[0]
+    lv_groups = ''
+    for l in LV_ORDER:
+        sub = [c for c in cs if char_info[c]['level'] == l]
+        if not sub:
+            continue
+        cells = ''.join(f'<a class="hw" href="/char/{c}/"><b>{esc(c)}</b><span>{esc(char_info[c]["pinyin"].split(" / ")[0])}</span></a>' for c in sub)
+        lv_groups += f'<h2>{LV_LABEL[l]} <small>{len(sub)}</small></h2><div class="grid hwgrid">{cells}</div>'
+    prev_r, next_r = rad_order[i - 1], rad_order[(i + 1) % len(rad_order)]
+    ex = '、'.join(cs[:8])
+    body = (f'<h1>Characters with the {esc(r)} radical <small>{esc(py)}{" · " + esc(g) if g else ""}</small></h1>'
+            f'<p><b>{len(cs)}</b> characters of the HSK 3.0 syllabus use the radical <span class="big">{esc(r)}</span>'
+            + (f' (“{esc(g)}”)' if g else '') + '. They are grouped below by the HSK level at which each character first appears. '
+            'Click a character for its stroke order, meaning and HSK words.</p>'
+            f'<p><a class="btn" href="/worksheets/custom/#{"".join(cs[:40])}">🖨 Practice sheet for these characters</a></p>'
+            + lv_groups
+            + f'<p class="pn"><a href="/radical/{prev_r}/">← {esc(prev_r)}</a><a href="/radicals/">All radicals</a><a href="/radical/{next_r}/">{esc(next_r)} →</a></p>')
+    page(f'/radical/{r}/', f'{r} radical{" (" + g + ")" if g else ""} – {len(cs)} HSK characters with {r} | HSK Writer',
+         f'All {len(cs)} HSK 3.0 characters with the radical {r}{" (" + g + ")" if g else ""}: {ex}… with pinyin, stroke order and practice sheets.',
+         body, [HOME, ('Radicals', '/radicals/'), (r, f'/radical/{r}/')])
+print('worksheet pages', len(LV_ORDER) + len(HW_SLUG) + 2, '| radical pages', len(rad_order) + 1)
+
+
+# ---------- Chinese myths (graded reading) ----------
+# (inserted into build_pages.py)
+from myths_data import MYTHS
+from myth_tools import annotate, words as seg_words, GLOSS_PY
+import myth_art
+myth_art.set_stroke_dir(os.path.join(data_dir, 'hwd', 'package'))
+
+vocab_first = {}
+for e in E:
+    vocab_first.setdefault(e['word'], e)
+os.makedirs(os.path.join(out, 'myths', 'img'), exist_ok=True)
+
+MYTH_JS = '''<script>
+(function(){
+  var b = document.body, KEY = 'hskw-myth';
+  var st = {};
+  try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+  function apply(){ b.classList.toggle('nopy', st.py === false); b.classList.toggle('noen', st.en === false);
+    document.getElementById('t-py').textContent = st.py === false ? 'Show pinyin' : 'Hide pinyin';
+    document.getElementById('t-en').textContent = st.en === false ? 'Show English' : 'Hide English'; }
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  document.getElementById('t-py').onclick = function(){ st.py = st.py === false; save(); apply(); };
+  document.getElementById('t-en').onclick = function(){ st.en = st.en === false; save(); apply(); };
+  apply();
+  var voice = null;
+  function pick(){ if (!('speechSynthesis' in window)) return; var vs = speechSynthesis.getVoices();
+    voice = vs.find(function(v){ return /^zh[-_]CN/i.test(v.lang); }) || vs.find(function(v){ return /^(zh|cmn)/i.test(v.lang) && !/HK|yue/i.test(v.lang); }) || null;
+    document.querySelectorAll('.say').forEach(function(x){ x.style.display = voice ? '' : 'none'; }); }
+  if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = pick; pick(); } else pick();
+  function say(text){ if (!voice) return; speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(text); u.voice = voice; u.lang = voice.lang; u.rate = 0.8; speechSynthesis.speak(u); }
+  document.querySelectorAll('.para .say').forEach(function(btn){ btn.onclick = function(){ say(btn.parentNode.dataset.text); }; });
+  var all = document.getElementById('t-all');
+  if (all) all.onclick = function(){ say([].map.call(document.querySelectorAll('.para'), function(p){ return p.dataset.text; }).join('')); };
+})();
+</script>'''
+
+
+def ruby(text):
+    outp = []
+    for ch, py in annotate(text):
+        if py:
+            link = ch in char_info
+            inner = f'<a href="/char/{ch}/">{esc(ch)}</a>' if link else esc(ch)
+            outp.append(f'<ruby>{inner}<rt>{esc(py)}</rt></ruby>')
+        else:
+            outp.append(esc(ch))
+    return ''.join(outp)
+
+
+def word_py(w):
+    if w in GLOSS_PY:
+        return GLOSS_PY[w]
+    return ' '.join(py for _, py in annotate(w) if py)
+
+
+cards = ''
+for idx, m in enumerate(MYTHS):
+    slug = m['slug']
+    open(os.path.join(out, 'myths', 'img', slug + '.svg'), 'w', encoding='utf-8').write(myth_art.ART[slug]())
+    full = ''.join(z for z, _ in m['paras'])
+    from myths_data import NAMES as _NAMES
+    plain = full
+    for n in sorted(_NAMES, key=len, reverse=True):
+        plain = plain.replace(n, '')
+    cjk = [c for c in plain if '㐀' <= c <= '鿿']
+    nchars = sum(1 for c in full if '㐀' <= c <= '鿿')
+    share = sum(1 for c in cjk if official_level.get(c) in ('1', '2', '3')) / max(1, len(cjk))
+    hsk_words = collections.OrderedDict()
+    for w in seg_words(full):
+        if w in vocab_first and w not in hsk_words:
+            hsk_words[w] = vocab_first[w]
+    by_lv = collections.defaultdict(list)
+    for w, e in hsk_words.items():
+        by_lv['1-3' if e['level'] in ('1', '2', '3') else '4+'].append(e)
+    level_est = 'HSK 2–3' if share >= .9 else ('HSK 3' if share >= .82 else 'HSK 3–4')
+
+    paras = ''.join(f'<div class="para" data-text="{esc(z)}"><button class="say" title="Listen">🔊</button>'
+                    f'<p class="zh">{ruby(z)}</p><p class="en">{esc(en)}</p></div>' for z, en in m['paras'])
+    gloss_rows = ''.join(f'<tr><td class="w">{char_links(w) if all(c in char_info for c in w) else esc(w)}</td>'
+                         f'<td class="py">{esc(word_py(w))}</td><td>{esc(en)}</td></tr>' for w, en in m['gloss'])
+    def chips(lst):
+        return ''.join(f'<a href="/#w={urllib.parse.quote(e["word"])}" title="{esc(e["pinyin"])} · {esc(first_sense(e["defs"], 40))} · {LV_LABEL[e["level"]]}">{esc(e["word"])}</a>' for e in lst)
+    words_html = ''
+    if by_lv['1-3']:
+        words_html += f'<h3>HSK 1–3 words <small>{len(by_lv["1-3"])}</small></h3><p class="chips">{chips(by_lv["1-3"])}</p>'
+    if by_lv['4+']:
+        words_html += f'<h3>HSK 4 and above <small>{len(by_lv["4+"])}</small></h3><p class="chips">{chips(by_lv["4+"])}</p>'
+    key_chars = ''.join(dict.fromkeys(c for c in m['zh'] + ''.join(w for w, _ in m['gloss']) if c in char_info))[:30]
+    prev_m, next_m = MYTHS[idx - 1], MYTHS[(idx + 1) % len(MYTHS)]
+    body = (f'<article class="story"><h1><span class="zh">{esc(m["zh"])}</span> {esc(m["en"])}</h1>'
+            f'<p class="meta">{esc(m["tag"])} · Level: about {level_est} · {nchars} characters · '
+            f'{round(share * 100)}% of the characters are from HSK 1–3</p>'
+            f'<p class="mythhero"><img src="/myths/img/{slug}.svg" width="800" height="450" alt="{esc(myth_art.ART[slug]().split("<title>")[1].split("</title>")[0])}"></p>'
+            f'<p class="controls"><button id="t-py" class="btn">Hide pinyin</button> <button id="t-en" class="btn">Hide English</button> '
+            f'<button id="t-all" class="btn say">🔊 Listen to the story</button></p>'
+            f'{paras}'
+            f'<div class="notebox"><b>Culture note.</b> {esc(m["note"])}</div>'
+            f'<h2>Key words</h2><div class="tbl"><table class="words"><tr><th>Word</th><th>Pinyin</th><th>Meaning</th></tr>{gloss_rows}</table></div>'
+            f'<h2>HSK words in this story</h2><p class="note">Click a word to practise writing it.</p>{words_html}'
+            f'<p><a class="btn" href="/worksheets/custom/#{key_chars}">🖨 Writing practice sheet for this story</a></p>'
+            f'<p class="pn"><a href="/myths/{prev_m["slug"]}/">← {esc(prev_m["zh"])}</a><a href="/myths/">All stories</a>'
+            f'<a href="/myths/{next_m["slug"]}/">{esc(next_m["zh"])} →</a></p></article>'
+            '<p class="note">Retold for language learners by HSK Writer. The myths themselves are ancient public traditions; '
+            'the Chinese text, translation and illustration on this page are original.</p>')
+    title = f'{m["zh"]} {m["en"]} – easy Chinese story with pinyin & English ({level_est}) | HSK Writer'
+    desc = f'{m["en"]} ({m["zh"]}): {m["teaser"]} Easy Chinese reading for learners with pinyin, English translation, key words and audio.'
+    page(f'/myths/{slug}/', title, desc, body, [HOME, ('Chinese myths', '/myths/'), (m['zh'], f'/myths/{slug}/')], MYTH_JS)
+    cards += (f'<a class="mcard" href="/myths/{slug}/"><img src="/myths/img/{slug}.svg" width="800" height="450" alt="" loading="lazy">'
+              f'<div><span class="zh">{esc(m["zh"])}</span><span class="en">{esc(m["en"])}</span><p>{esc(m["teaser"])}</p>'
+              f'<span class="tag">{esc(m["tag"])} · {level_est}</span></div></a>')
+
+body = ('<h1>Chinese myths and legends <small>in easy Chinese · 中国神话故事</small></h1>'
+        f'<p>{len(MYTHS)} famous Chinese myths and legends retold in simple Chinese for learners, mostly with HSK 1–3 words: '
+        'Pangu and Nüwa, the archer Hou Yi and the moon goddess Chang’e, the Monkey King, the stories behind the Spring Festival, '
+        'the Mid-Autumn Festival and Qixi, and the legend of how Chinese characters were invented. Every story has pinyin you can switch off, '
+        'an English translation, a list of key words, audio and a printable writing sheet.</p>'
+        f'<div class="mythgrid">{cards}</div>')
+page('/myths/', f'Chinese myths and legends in easy Chinese – {len(MYTHS)} stories with pinyin & English | HSK Writer',
+     'Read famous Chinese myths in easy Chinese: Pangu, Nüwa, Hou Yi, Chang’e, the Monkey King, the Nian monster and more, with pinyin, English and audio.',
+     body, [HOME, ('Chinese myths', '/myths/')])
+print('myth pages', len(MYTHS) + 1)
+
+
 # ---------- 404, css, sitemap, robots ----------
 page('/404', 'Page not found | HSK Writer', 'Page not found.',
      '<h1>Page not found</h1><p>Try the <a href="/">writer</a>, the <a href="/hsk1/">HSK word lists</a> or the <a href="/characters/">character list</a>.</p>',
@@ -424,6 +762,7 @@ a:hover { text-decoration: underline; }
 nav.top { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 12px 20px; background: #1a1a1a; border-bottom: 1px solid #333; }
 nav.top a { color: #bbb; font-size: 15px; }
 nav.top a.brand { color: #ffd700; font-weight: 700; font-size: 18px; margin-right: 10px; }
+@media (max-width: 600px) { nav.top { gap: 4px 12px; padding: 10px 14px; } nav.top a { font-size: 13px; } nav.top a.brand { font-size: 16px; width: 100%; } }
 main { max-width: 980px; margin: 0 auto; padding: 10px 20px 30px; }
 .crumbs { font-size: 13px; color: #777; margin: 6px 0 0; }
 .crumbs a { color: #999; }
@@ -470,6 +809,43 @@ table.facts td { padding: 6px 0; border-bottom: 1px solid #222; }
 footer { border-top: 1px solid #333; color: #777; font-size: 13px; text-align: center; padding: 18px 20px 30px; }
 footer a { color: #aaa; }
 footer .src { color: #555; max-width: 760px; margin: 8px auto 0; }
+.diagram img { max-width: 100%; height: auto; border-radius: 8px; }
+.radgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.rad { display: flex; flex-direction: column; align-items: center; background: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 8px; padding: 8px 4px; }
+.rad:hover { border-color: #ffd700; text-decoration: none; }
+.rad b { font-size: 30px; font-weight: normal; }
+.rad span { font-size: 12px; color: #aaa; text-align: center; line-height: 1.3; }
+.rad i { font-style: normal; font-size: 12px; color: #777; }
+.story h1 .zh { color: #ffd700; margin-right: 8px; }
+.story .meta { color: #999; font-size: 14px; margin-top: -4px; }
+.mythhero img { width: 100%; height: auto; border-radius: 12px; display: block; }
+.controls .btn { font-size: 15px; padding: 7px 14px; background: transparent; cursor: pointer; font-family: inherit; }
+.para { position: relative; margin: 14px 0 22px; padding-right: 36px; }
+.para .say { position: absolute; right: 0; top: 6px; background: none; border: 1px solid #444; border-radius: 6px; cursor: pointer; font-size: 15px; padding: 2px 6px; }
+.story .zh { font-size: 25px; line-height: 2.3; margin: 0; letter-spacing: 1px; }
+.story .zh a { color: #eee; }
+.story .zh a:hover { color: #ffd700; text-decoration: none; }
+ruby { margin: 0 2px; }
+rt { font-size: 12px; color: #00ffcc; letter-spacing: 0; }
+body.nopy ruby { margin: 0; }
+body.nopy rt { display: none; }
+body.nopy .story .zh { line-height: 1.9; }
+.story .en { color: #b8b8b8; font-size: 16px; border-left: 3px solid #333; padding-left: 12px; margin: 4px 0 0; }
+body.noen .story .en { display: none; }
+.notebox { background: #1a1a1a; border-left: 4px solid #ffaa00; padding: 10px 14px; border-radius: 6px; margin: 24px 0; }
+h3 { color: #ccc; font-size: 17px; margin: 16px 0 6px; }
+h3 small { color: #777; font-weight: normal; }
+.chips a { display: inline-block; padding: 2px 10px; margin: 3px; border: 1px solid #333; border-radius: 14px; font-size: 19px; }
+.chips a:hover { border-color: #ffd700; text-decoration: none; }
+.mythgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-top: 18px; }
+.mcard { background: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 12px; overflow: hidden; color: #ddd; }
+.mcard:hover { border-color: #ffd700; text-decoration: none; }
+.mcard img { width: 100%; height: auto; display: block; }
+.mcard div { padding: 10px 14px 14px; }
+.mcard .zh { display: block; font-size: 24px; color: #ffd700; }
+.mcard .en { display: block; color: #eee; font-size: 15px; }
+.mcard p { color: #999; font-size: 14px; margin: 6px 0; }
+.mcard .tag { font-size: 12px; color: #00ffcc; }
 @media (max-width: 600px) { h1 { font-size: 24px; } td.w { font-size: 19px; } .pn { font-size: 16px; } }
 ''')
 

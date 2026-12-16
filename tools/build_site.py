@@ -105,7 +105,7 @@ HTML = r'''<!DOCTYPE html>
   </style>
 </head>
 <body>
-  <nav class="top"><a class="brand" href="/">HSK Writer</a><a href="/hsk1/">Word lists</a><a href="/hsk1-3/">Topics</a><a href="/characters/">Characters</a><a href="/handwriting/">Handwriting</a></nav>
+  <nav class="top"><a class="brand" href="/">HSK Writer</a><a href="/hsk1/">Word lists</a><a href="/hsk1-3/">Topics</a><a href="/characters/">Characters</a><a href="/radicals/">Radicals</a><a href="/handwriting/">Handwriting</a><a href="/worksheets/">Worksheets</a><a href="/myths/">Myths</a></nav>
   <h1>Simplified Chinese Character Writer</h1>
   <p class="subtitle">Practice stroke order for __NWORDS__ HSK 3.0 words &amp; __NHW__ handwriting characters &nbsp;|&nbsp; 简体字笔顺练习<br>
   Learning Traditional characters? Try <a href="https://tradichinawriter.com">tradichinawriter.com</a></p>
@@ -137,7 +137,8 @@ HTML = r'''<!DOCTYPE html>
 
   <div id="browse">
     Word lists: <a href="/hsk1/">HSK 1</a><a href="/hsk2/">HSK 2</a><a href="/hsk3/">HSK 3</a><a href="/hsk4/">HSK 4</a><a href="/hsk5/">HSK 5</a><a href="/hsk6/">HSK 6</a><a href="/hsk7-9/">HSK 7–9</a><br>
-    <a href="/hsk1-3/">HSK 1–3 by topic</a> · <a href="/characters/">All 3,088 characters</a> · <a href="/handwriting/">Handwriting lists (手写汉字)</a>
+    <a href="/hsk1-3/">HSK 1–3 by topic</a> · <a href="/characters/">All 3,088 characters</a> · <a href="/handwriting/">Handwriting lists (手写汉字)</a><br>
+    <a href="/radicals/">Radicals (部首)</a> · <a href="/worksheets/">Printable worksheets</a> · <a href="/myths/">Chinese myths in easy Chinese 🐉</a>
   </div>
 
   <script>
