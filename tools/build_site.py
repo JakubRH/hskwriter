@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from categories import CATEGORIES
 
 merged_path, cats_path, hwd_dir, out_dir = sys.argv[1:5]
+SITE = 'https://hskwriter.com'
 GC_CODE = sys.argv[5] if len(sys.argv) > 5 else 'hskwriter'   # GoatCounter site code
 os.makedirs(out_dir, exist_ok=True)
 merged = json.load(open(merged_path, encoding='utf-8'))
@@ -35,8 +36,14 @@ HTML = r'''<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Simplified Chinese Character Writer | 简体字练习 | HSK Stroke Order & Pinyin</title>
+  <title>HSK Writer – Chinese stroke order practice for all 11,000 HSK 3.0 words | 简体字练习</title>
   <meta name="description" content="Free online tool to practice writing Simplified Chinese characters with stroke order animations, pinyin and English definitions. 简体字笔顺练习。Covers the full new HSK 3.0 vocabulary (2025 syllabus, levels 1–9, 11,000 words), the official handwriting character list and thematic word groups for HSK 1–3.">
+  <link rel="canonical" href="__SITE__/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HSK Writer">
+  <meta property="og:title" content="HSK Writer – practise writing every HSK 3.0 word">
+  <meta property="og:description" content="Free stroke order animations and writing quiz for all 11,000 words of the new HSK 3.0 syllabus (2025), the official handwriting list and HSK 1–3 vocabulary by topic.">
+  <meta property="og:url" content="__SITE__/">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -48,6 +55,13 @@ HTML = r'''<!DOCTYPE html>
     h1 { color: #ffd700; margin-bottom: 4px; }
     .subtitle { color: #888; font-size: 15px; margin-bottom: 20px; }
     .subtitle a { color: #aaa; }
+    nav.top { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; justify-content: center; padding: 0 0 10px; margin: -6px 0 12px; border-bottom: 1px solid #333; font-size: 15px; }
+    nav.top a { color: #bbb; text-decoration: none; }
+    nav.top a:hover { color: #ffd700; }
+    nav.top a.brand { color: #ffd700; font-weight: 700; font-size: 18px; }
+    #browse { max-width: 760px; margin: 30px auto 0; font-size: 16px; line-height: 2; color: #888; }
+    #browse a { color: #ffd700; text-decoration: none; margin: 0 4px; }
+    #browse a:hover { text-decoration: underline; }
 
     #writers-container {
       display: flex;
@@ -91,6 +105,7 @@ HTML = r'''<!DOCTYPE html>
   </style>
 </head>
 <body>
+  <nav class="top"><a class="brand" href="/">HSK Writer</a><a href="/hsk1/">Word lists</a><a href="/hsk1-3/">Topics</a><a href="/characters/">Characters</a><a href="/handwriting/">Handwriting</a></nav>
   <h1>Simplified Chinese Character Writer</h1>
   <p class="subtitle">Practice stroke order for __NWORDS__ HSK 3.0 words &amp; __NHW__ handwriting characters &nbsp;|&nbsp; 简体字笔顺练习<br>
   Learning Traditional characters? Try <a href="https://tradichinawriter.com">tradichinawriter.com</a></p>
@@ -119,6 +134,11 @@ HTML = r'''<!DOCTYPE html>
 
   <div id="writers-container"></div>
   <div id="meaning-box"></div>
+
+  <div id="browse">
+    Word lists: <a href="/hsk1/">HSK 1</a><a href="/hsk2/">HSK 2</a><a href="/hsk3/">HSK 3</a><a href="/hsk4/">HSK 4</a><a href="/hsk5/">HSK 5</a><a href="/hsk6/">HSK 6</a><a href="/hsk7-9/">HSK 7–9</a><br>
+    <a href="/hsk1-3/">HSK 1–3 by topic</a> · <a href="/characters/">All 3,088 characters</a> · <a href="/handwriting/">Handwriting lists (手写汉字)</a>
+  </div>
 
   <script>
   // VOCAB: [word, level(1-6, 7 = HSK 7-9), also listed at, pinyin, traditional (if different), part of speech, senses "|"-separated, measure words, category index]
@@ -392,12 +412,24 @@ HTML = r'''<!DOCTYPE html>
   (function init() {
     const p = new URLSearchParams(location.hash.slice(1));
     const setSel = document.getElementById("setFilter");
-    if (p.get("set") && SETS.some(s => s.id === p.get("set"))) setSel.value = p.get("set");
+    // #w=爱好 opens a given word (from the character pages); without a set it opens the word's own level
+    const w = p.get("w");
+    let setId = p.get("set");
+    if (w && !setId) {
+      const v = vocabEntries.find(e => e.word === w);
+      const h = hwEntries.find(e => e.word === w);
+      setId = v ? "hsk" + v.level : (h ? "hw" + h.level : null);
+    }
+    if (setId && SETS.some(s => s.id === setId)) setSel.value = setId;
     else setSel.value = "hsk1";
     populateCategoryFilter(setById(setSel.value), false);
     const catSel = document.getElementById("categoryFilter");
     if (p.get("cat") && [...catSel.options].some(o => o.value === p.get("cat"))) catSel.value = p.get("cat");
     applyFilter(false, Math.max(0, (parseInt(p.get("i"), 10) || 1) - 1));
+    if (w) {
+      const k = filteredEntries.findIndex(e => e.word === w);
+      if (k >= 0 && k !== currentIndex) { currentIndex = k; showCurrent(); }
+    }
     pickVoice();
   })();
   </script>
@@ -431,7 +463,7 @@ HTML = r'''<!DOCTYPE html>
 '''
 
 html = (HTML.replace('__VOCAB__', js(vocab)).replace('__HW__', js(hw)).replace('__CATS__', js(CAT_NAMES))
-        .replace('__GC_CODE__', GC_CODE).replace('__NWORDS__', f"{len(vocab):,}").replace('__NHW__', f"{len(hw):,}"))
+        .replace('__GC_CODE__', GC_CODE).replace('__SITE__', SITE).replace('__NWORDS__', f"{len(vocab):,}").replace('__NHW__', f"{len(hw):,}"))
 open(os.path.join(out_dir, 'index.html'), 'w', encoding='utf-8').write(html)
 
 # ---------- icons: 写 drawn from the Hanzi Writer stroke outlines ----------
