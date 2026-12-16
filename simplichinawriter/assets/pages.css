@@ -1,0 +1,54 @@
+* { box-sizing: border-box; }
+body { font-family: system-ui, sans-serif; background: #111; color: #ddd; margin: 0; line-height: 1.55; }
+a { color: #ffd700; text-decoration: none; }
+a:hover { text-decoration: underline; }
+nav.top { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 12px 20px; background: #1a1a1a; border-bottom: 1px solid #333; }
+nav.top a { color: #bbb; font-size: 15px; }
+nav.top a.brand { color: #ffd700; font-weight: 700; font-size: 18px; margin-right: 10px; }
+main { max-width: 980px; margin: 0 auto; padding: 10px 20px 30px; }
+.crumbs { font-size: 13px; color: #777; margin: 6px 0 0; }
+.crumbs a { color: #999; }
+h1 { color: #ffd700; font-size: 30px; margin: 10px 0 12px; line-height: 1.25; }
+h1 small, h2 small { color: #888; font-size: 15px; font-weight: normal; margin-left: 8px; }
+h1 .zh { color: #ff8800; }
+h2 { color: #ffaa00; font-size: 21px; margin-top: 28px; }
+.lead { font-size: 17px; }
+.btn { display: inline-block; padding: 10px 18px; margin: 4px 8px 4px 0; border: 2px solid #ffd700; border-radius: 8px; color: #ffd700; }
+.btn:hover { background: #ffd700; color: #111; text-decoration: none; }
+.btn.alt { border-color: #666; color: #bbb; }
+.switch span, .switch a { display: inline-block; padding: 3px 10px; margin: 2px; border-radius: 6px; border: 1px solid #444; font-size: 14px; }
+.switch span { background: #ffd700; color: #111; border-color: #ffd700; }
+.tbl { overflow-x: auto; }
+table.words { border-collapse: collapse; width: 100%; font-size: 15px; }
+table.words th { text-align: left; color: #999; font-weight: normal; border-bottom: 1px solid #444; padding: 6px 8px; position: sticky; top: 0; background: #111; }
+table.words td { padding: 5px 8px; border-bottom: 1px solid #222; vertical-align: top; }
+table.words tr:hover td { background: #1b1b1b; }
+td.n { color: #666; width: 3em; }
+td.w { font-size: 22px; white-space: nowrap; }
+td.w a { color: #ffd700; }
+td.py { color: #00ffcc; white-space: nowrap; }
+td.pos { color: #66ccff; white-space: nowrap; font-size: 13px; }
+td.tr { color: #ff8800; font-size: 18px; white-space: nowrap; }
+ul.cats { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+ul.cats li { background: #1a1a1a; border: 1px solid #333; border-radius: 8px; padding: 10px 14px; display: flex; justify-content: space-between; }
+ul.cats li span { color: #777; }
+.grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.grid a { display: inline-block; width: 44px; height: 44px; line-height: 44px; text-align: center; font-size: 24px; background: #1a1a1a; border: 1px solid #2c2c2c; border-radius: 6px; }
+.grid a:hover { border-color: #ffd700; text-decoration: none; }
+.hwgrid a.hw { width: 70px; height: 74px; line-height: 1.2; padding-top: 8px; }
+.hwgrid a.hw b { display: block; font-size: 28px; font-weight: normal; }
+.hwgrid a.hw span { display: block; font-size: 12px; color: #00ffcc; }
+.charwrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin: 16px 0; }
+.writer { border: 3px solid #444; background: #222; border-radius: 12px; }
+.wbtns button { padding: 8px 14px; margin: 8px 6px 0 0; font-size: 16px; background: #222; color: #ffd700; border: 2px solid #ffd700; border-radius: 8px; cursor: pointer; }
+.wbtns button:hover { background: #ffd700; color: #111; }
+table.facts { border-collapse: collapse; flex: 1; min-width: 260px; font-size: 16px; }
+table.facts th { text-align: left; color: #999; font-weight: normal; padding: 6px 14px 6px 0; vertical-align: top; white-space: nowrap; }
+table.facts td { padding: 6px 0; border-bottom: 1px solid #222; }
+.big { font-size: 22px; color: #ff8800; }
+.note { color: #888; font-size: 14px; }
+.pn { display: flex; justify-content: space-between; gap: 10px; margin-top: 26px; font-size: 18px; }
+footer { border-top: 1px solid #333; color: #777; font-size: 13px; text-align: center; padding: 18px 20px 30px; }
+footer a { color: #aaa; }
+footer .src { color: #555; max-width: 760px; margin: 8px auto 0; }
+@media (max-width: 600px) { h1 { font-size: 24px; } td.w { font-size: 19px; } .pn { font-size: 16px; } }
